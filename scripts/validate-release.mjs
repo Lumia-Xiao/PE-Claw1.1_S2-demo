@@ -5,6 +5,14 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const RELEASES = Object.freeze({
+  's2-all-topologies-v4': Object.freeze({
+    manifestSha256: 'a265b45203ec807527d7eff058436148f9a8e0288bae864b958294a718f5688c',
+    publicationSha256: 'c60e1529937a894477e67fd841712b24c9db7fcd92b2f9c23ac1700556900dea',
+    archiveSha256: '04561d3865681a2eeffb07a3e23183c69458a61ad91c5e1e9fb3344bce944542',
+    fileCount: 976,
+    topologyCount: 22,
+    caseCount: 27,
+  }),
   's2-all-topologies-v3': Object.freeze({
     manifestSha256: 'cfe13018752ebb6ed718a0ce9029aa2ae4e985633462d47478e746687e0a6f4c',
     publicationSha256: '14c0e14ed271528c48e9081b6e3e0a486a48dad2624505816bb66edd1f36f657',
