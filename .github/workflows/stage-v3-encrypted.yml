@@ -15,16 +15,6 @@ jobs:
       contents: write
       packages: write
     steps:
-      - name: Remove the exact superseded plaintext staging version
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          base='users/Lumia-Xiao/packages/container/s2-pages-staging/versions'
-          digest='sha256:3c75454dc9461531cdd26bd27b7ef3e5c6704c6bdf6bc6f10bb9ecf37b1459f7'
-          version=$(gh api --paginate "$base" | jq -r --arg digest "$digest" '.[] | select(.name == $digest) | .id')
-          [[ "$version" =~ ^[0-9]+$ ]]
-          gh api --method DELETE "$base/$version"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
@@ -64,3 +54,13 @@ jobs:
           DOCKERFILE
           docker push --platform linux/amd64 "$image"
           docker image inspect --format '{{json .RepoDigests}}' "$image" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Remove the exact superseded plaintext staging version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base='users/Lumia-Xiao/packages/container/s2-pages-staging/versions'
+          digest='sha256:3c75454dc9461531cdd26bd27b7ef3e5c6704c6bdf6bc6f10bb9ecf37b1459f7'
+          version=$(gh api --paginate "$base" | jq -r --arg digest "$digest" '.[] | select(.name == $digest) | .id')
+          [[ "$version" =~ ^[0-9]+$ ]]
+          gh api --method DELETE "$base/$version"
