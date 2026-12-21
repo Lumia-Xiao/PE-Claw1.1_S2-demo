@@ -13,6 +13,10 @@ SHA-256 checksum.
 
 ## Maintainer workflow
 
+The current first-publication candidate is `s2-all-topologies-v4`. It fixes the
+viewer routes for the demo project and preserves the v3 case data. V3 is
+retained as a historical draft. Select v4 for first-publication verification.
+
 Run **Validate and deploy static S2 release** from Actions on `main` and select
 the registered release ID. Leave **Deploy** off to validate without uploading a
 Pages artifact. The job summary records the commit, run, archive and manifest
