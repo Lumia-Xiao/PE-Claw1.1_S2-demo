@@ -1,0 +1,119 @@
+name: Validate and deploy static S2 release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_id:
+        description: Exact registered release ID
+        required: true
+        type: choice
+        options:
+          - s2-all-topologies-v3
+      deploy:
+        description: Deploy the validated site to GitHub Pages
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: s2-static-pages
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      release_id: ${{ steps.verify.outputs.release_id }}
+      archive_sha256: ${{ steps.verify.outputs.archive_sha256 }}
+      manifest_sha256: ${{ steps.verify.outputs.manifest_sha256 }}
+    steps:
+      - name: Require a registered release and trusted ref
+        env:
+          RELEASE_ID: ${{ inputs.release_id }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REPOSITORY" != 'Lumia-Xiao/PE-Claw1.1_S2-demo' || "$GITHUB_REF" != 'refs/heads/main' || "$RELEASE_ID" != 's2-all-topologies-v3' ]]; then
+            echo '::error::Use the demo repository main branch and a registered release ID.'
+            exit 1
+          fi
+
+      - name: Check out the workflow and validator
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Download the exact registered release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir staging
+          base='repos/Lumia-Xiao/PE-Claw1.1_S2-demo/releases/assets'
+          gh api "$base/913462644" -H 'Accept: application/octet-stream' > staging/s2-all-topologies-v3.zip
+          gh api "$base/913462646" -H 'Accept: application/octet-stream' > staging/s2-all-topologies-v3.zip.sha256
+          gh api "$base/913462643" -H 'Accept: application/octet-stream' > staging/s2-all-topologies-v3.json
+          gh api "$base/913465232" -H 'Accept: application/octet-stream' > staging/s2-all-topologies-v3-publication.json
+
+      - name: Verify checksums, release identity, and every site file
+        id: verify
+        env:
+          RELEASE_ID: ${{ inputs.release_id }}
+        run: |
+          set -euo pipefail
+          node scripts/validate-release.mjs \
+            --release-id "$RELEASE_ID" \
+            --input staging \
+            --output site \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Record the validated version
+        env:
+          RELEASE_ID: ${{ steps.verify.outputs.release_id }}
+          ARCHIVE_SHA: ${{ steps.verify.outputs.archive_sha256 }}
+          MANIFEST_SHA: ${{ steps.verify.outputs.manifest_sha256 }}
+          FILE_COUNT: ${{ steps.verify.outputs.file_count }}
+          TOPOLOGY_COUNT: ${{ steps.verify.outputs.topology_count }}
+          CASE_COUNT: ${{ steps.verify.outputs.case_count }}
+          DEPLOY_REQUESTED: ${{ inputs.deploy }}
+        run: |
+          {
+            echo '### S2 release verification'
+            printf -- '- Run [%s](%s/%s/actions/runs/%s)\n' "$GITHUB_RUN_ID" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+            printf -- '- Ref `%s` at `%s`\n' "$GITHUB_REF" "$GITHUB_SHA"
+            printf -- '- Release `%s`\n- ZIP SHA-256 `%s`\n- Manifest SHA-256 `%s`\n' "$RELEASE_ID" "$ARCHIVE_SHA" "$MANIFEST_SHA"
+            printf -- '- Verified %s files, %s topologies, %s cases\n- Deployment requested `%s`\n' "$FILE_COUNT" "$TOPOLOGY_COUNT" "$CASE_COUNT" "$DEPLOY_REQUESTED"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload only the verified site
+        if: ${{ inputs.deploy }}
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        with:
+          path: site
+
+  deploy:
+    if: ${{ inputs.deploy && github.repository == 'Lumia-Xiao/PE-Claw1.1_S2-demo' && github.ref == 'refs/heads/main' && needs.validate.result == 'success' }}
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - name: Deploy the verified Pages artifact
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+
+      - name: Record the Pages URL
+        env:
+          PAGES_URL: ${{ steps.deployment.outputs.page_url }}
+          RELEASE_ID: ${{ needs.validate.outputs.release_id }}
+        run: printf 'Deployed `%s` to [%s](%s)\n' "$RELEASE_ID" "$PAGES_URL" "$PAGES_URL" >> "$GITHUB_STEP_SUMMARY"
