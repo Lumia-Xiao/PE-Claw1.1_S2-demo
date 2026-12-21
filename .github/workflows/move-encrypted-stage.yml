@@ -1,0 +1,35 @@
+name: Retire the original v3 staging package
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  move:
+    if: ${{ github.repository == 'Lumia-Xiao/PE-Claw1.1_S2-demo' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: s2-release-staging
+    permissions:
+      packages: write
+    steps:
+      - name: Copy the verified encrypted image to a clean registry namespace
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source='ghcr.io/lumia-xiao/s2-pages-staging@sha256:880cefe88c789d8dbbf49fc7a8d9408b01c73efd96149f8c0832af1b34b0a9c0'
+          target='ghcr.io/lumia-xiao/s2-pages-staging-encrypted:s2-all-topologies-v3'
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          docker pull --platform linux/amd64 "$source"
+          docker tag "$source" "$target"
+          docker push --platform linux/amd64 "$target"
+          docker pull --platform linux/amd64 "$target"
+          docker image inspect --format '{{json .RepoDigests}}' "$target" | tee -a "$GITHUB_STEP_SUMMARY"
+          [[ $(docker image inspect --format '{{.Id}}' "$target") == $(docker image inspect --format '{{.Id}}' "$source") ]]
+      - name: Retire the old package after the encrypted copy is available
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method DELETE users/Lumia-Xiao/packages/container/s2-pages-staging
