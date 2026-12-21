@@ -26,6 +26,7 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment: s2-release-staging
     permissions:
       contents: read
       packages: read
@@ -49,20 +50,28 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Retrieve the registered assets from private GHCR
+      - name: Retrieve and decrypt the registered assets
         env:
           REGISTRY_TOKEN: ${{ github.token }}
+          STAGE_PASSPHRASE: ${{ secrets.S2_STAGE_PASSPHRASE }}
         run: |
           set -euo pipefail
-          image='ghcr.io/lumia-xiao/s2-pages-staging@sha256:3c75454dc9461531cdd26bd27b7ef3e5c6704c6bdf6bc6f10bb9ecf37b1459f7'
+          test -n "$STAGE_PASSPHRASE"
+          image='ghcr.io/lumia-xiao/s2-pages-staging@sha256:880cefe88c789d8dbbf49fc7a8d9408b01c73efd96149f8c0832af1b34b0a9c0'
           container=''
           trap 'if [[ -n "$container" ]]; then docker rm "$container" >/dev/null; fi; docker logout ghcr.io >/dev/null' EXIT
           printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           unset REGISTRY_TOKEN
           docker pull --platform linux/amd64 "$image"
           container=$(docker create --platform linux/amd64 --network none "$image" /unused)
-          mkdir staging
-          docker cp "$container:/release/." staging/
+          export GNUPGHOME="$RUNNER_TEMP/s2-gpg"
+          install -d -m 0700 "$GNUPGHOME"
+          mkdir sealed staging
+          for name in s2-all-topologies-v3.zip s2-all-topologies-v3.zip.sha256 s2-all-topologies-v3.json s2-all-topologies-v3-publication.json; do
+            docker cp "$container:/release/$name.gpg" "sealed/$name.gpg"
+            printf '%s\n' "$STAGE_PASSPHRASE" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 --no-symkey-cache --output "staging/$name" --decrypt "sealed/$name.gpg"
+          done
+          unset STAGE_PASSPHRASE
 
       - name: Verify checksums, release identity, and every site file
         id: verify
