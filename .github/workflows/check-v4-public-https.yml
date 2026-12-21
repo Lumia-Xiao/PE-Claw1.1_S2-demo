@@ -1,0 +1,44 @@
+name: S2 v4 anonymous HTTPS acceptance
+
+on:
+  push:
+    branches:
+      - codex/003-plan-059-public-https-check
+    paths:
+      - '.github/workflows/check-v4-public-https.yml'
+
+permissions: {}
+
+jobs:
+  public-https:
+    if: ${{ github.repository == 'Lumia-Xiao/PE-Claw1.1_S2-demo' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Check pinned public files on an independent runner
+        run: |
+          python3 - <<'PY'
+          import hashlib, json
+          from urllib.request import urlopen
+          site = 'https://lumia-xiao.github.io/PE-Claw1.1_S2-demo/'
+          expected = {"": "32d3a4ef7272f9481eae6260d05d51b1e4c02bad4c4a7823c3ad2df90e1bef77", "site-release.json": "5cb12bc869351453327a40cccceb46c20e1f4a9fcdd05ae54f7dc5fecf8570cd", "topologies/buck_diode_rectified_unidirectional/": "a082d2ac33826ef53e233b5c6a623c48439fb8d1c55452ad6faf848bb261066e", "topologies/buck_diode_rectified_unidirectional/cases/buck-nominal/result.json": "0361fb0648b07db165559d1c43506c94a37f420c8927723c31fb4038f7dac5a9"}
+          for relative, digest in expected.items():
+              with urlopen(site + relative, timeout=25) as response:
+                  assert response.status == 200 and response.url == site + relative
+                  assert response.headers.get('Content-Encoding', 'identity') == 'identity'
+                  data = response.read()
+              assert hashlib.sha256(data).hexdigest() == digest, relative
+              if relative == 'site-release.json':
+                  receipt = json.loads(data)
+                  assert receipt['release_id'] == 's2-all-topologies-v4'
+                  assert receipt['manifest_sha256'] == 'a265b45203ec807527d7eff058436148f9a8e0288bae864b958294a718f5688c'
+              print('Verified', relative or 'home')
+          PY
+      - name: Open the public homepage in a clean Chrome profile
+        run: |
+          set -euo pipefail
+          google-chrome --version
+          timeout 45s google-chrome --headless --no-sandbox --disable-dev-shm-usage --user-data-dir="$RUNNER_TEMP/s2-browser" --dump-dom 'https://lumia-xiao.github.io/PE-Claw1.1_S2-demo/' > "$RUNNER_TEMP/s2-home.html"
+          grep -Fq './topologies/buck_diode_rectified_unidirectional/' "$RUNNER_TEMP/s2-home.html"
+          grep -Fq './interleaved-boost/' "$RUNNER_TEMP/s2-home.html"
+          echo 'Anonymous public homepage opened in Chrome'
