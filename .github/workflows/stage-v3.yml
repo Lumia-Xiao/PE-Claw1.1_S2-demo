@@ -43,9 +43,9 @@ jobs:
           printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           unset REGISTRY_TOKEN
           trap 'docker logout ghcr.io >/dev/null' EXIT
-          docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tag "$image" --file - staging <<'DOCKERFILE'
+          docker build --platform linux/amd64 --provenance=false --sbom=false --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tag "$image" --file - staging <<'DOCKERFILE'
           FROM scratch
           COPY . /release/
           DOCKERFILE
-          docker push "$image"
+          docker push --platform linux/amd64 "$image"
           docker image inspect --format '{{json .RepoDigests}}' "$image" | tee -a "$GITHUB_STEP_SUMMARY"
