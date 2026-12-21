@@ -9,6 +9,7 @@ on:
         type: choice
         options:
           - s2-all-topologies-v3
+          - s2-all-topologies-v4
       deploy:
         description: Deploy the validated site to GitHub Pages
         required: true
@@ -40,7 +41,7 @@ jobs:
           RELEASE_ID: ${{ inputs.release_id }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_REPOSITORY" != 'Lumia-Xiao/PE-Claw1.1_S2-demo' || "$GITHUB_REF" != 'refs/heads/main' || "$RELEASE_ID" != 's2-all-topologies-v3' ]]; then
+          if [[ "$GITHUB_REPOSITORY" != 'Lumia-Xiao/PE-Claw1.1_S2-demo' || "$GITHUB_REF" != 'refs/heads/main' || ( "$RELEASE_ID" != 's2-all-topologies-v3' && "$RELEASE_ID" != 's2-all-topologies-v4' ) ]]; then
             echo '::error::Use the demo repository main branch and a registered release ID.'
             exit 1
           fi
@@ -52,12 +53,17 @@ jobs:
 
       - name: Retrieve and decrypt the registered assets
         env:
+          RELEASE_ID: ${{ inputs.release_id }}
           REGISTRY_TOKEN: ${{ github.token }}
           STAGE_PASSPHRASE: ${{ secrets.S2_STAGE_PASSPHRASE }}
         run: |
           set -euo pipefail
           test -n "$STAGE_PASSPHRASE"
-          image='ghcr.io/lumia-xiao/s2-pages-staging-encrypted@sha256:880cefe88c789d8dbbf49fc7a8d9408b01c73efd96149f8c0832af1b34b0a9c0'
+          case "$RELEASE_ID" in
+            s2-all-topologies-v3) image='ghcr.io/lumia-xiao/s2-pages-staging-encrypted@sha256:880cefe88c789d8dbbf49fc7a8d9408b01c73efd96149f8c0832af1b34b0a9c0' ;;
+            s2-all-topologies-v4) image='ghcr.io/lumia-xiao/s2-pages-staging-encrypted@sha256:e6eb92292f3cb0dca136aea516a3e873e49d5c4acaf52319b58f712461f77614' ;;
+            *) echo '::error::Release has no encrypted staging package.'; exit 1 ;;
+          esac
           container=''
           trap 'if [[ -n "$container" ]]; then docker rm "$container" >/dev/null; fi; docker logout ghcr.io >/dev/null' EXIT
           printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
@@ -67,7 +73,7 @@ jobs:
           export GNUPGHOME="$RUNNER_TEMP/s2-gpg"
           install -d -m 0700 "$GNUPGHOME"
           mkdir sealed staging
-          for name in s2-all-topologies-v3.zip s2-all-topologies-v3.zip.sha256 s2-all-topologies-v3.json s2-all-topologies-v3-publication.json; do
+          for name in "$RELEASE_ID.zip" "$RELEASE_ID.zip.sha256" "$RELEASE_ID.json" "$RELEASE_ID-publication.json"; do
             docker cp "$container:/release/$name.gpg" "sealed/$name.gpg"
             printf '%s\n' "$STAGE_PASSPHRASE" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 --no-symkey-cache --output "staging/$name" --decrypt "sealed/$name.gpg"
           done
