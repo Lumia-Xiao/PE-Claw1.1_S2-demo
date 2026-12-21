@@ -16,14 +16,17 @@ SHA-256 checksum.
 Run **Validate and deploy static S2 release** from Actions on `main` and select
 the registered release ID. Leave **Deploy** off to validate without uploading a
 Pages artifact. The job summary records the commit, run, archive and manifest
-digests, and counts. The draft release must remain available to the workflow
-until the first deployment is accepted.
+digests, and counts. The validation job reads the four verified assets from a
+private GitHub Container Registry package pinned by digest. It copies the
+files without running the data image. The corresponding release stays in
+draft until site acceptance.
 
 Turning **Deploy** on uploads only the verified website directory and runs
 the Pages deployment job. Set the Pages source to GitHub Actions and restrict
 the `github-pages` environment to `main`. Normal pushes do not deploy.
 
 Run `node --test tests/validate-release.test.mjs` to check the validator with
-fixtures. To register a new release, review the exact asset IDs and digests
-together and update the workflow and validator on `main`. Keep old assets
+fixtures. To register a new release, review and stage the exact release assets
+in a private package, then review its content digest and the asset digests in
+the workflow and validator on `main`. Keep old assets
 available for recovery.

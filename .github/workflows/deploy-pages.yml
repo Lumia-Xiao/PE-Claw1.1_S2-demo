@@ -28,6 +28,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      packages: read
     outputs:
       release_id: ${{ steps.verify.outputs.release_id }}
       archive_sha256: ${{ steps.verify.outputs.archive_sha256 }}
@@ -48,17 +49,20 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download the exact registered release assets
+      - name: Retrieve the registered assets from private GHCR
         env:
-          GH_TOKEN: ${{ github.token }}
+          REGISTRY_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          image='ghcr.io/lumia-xiao/s2-pages-staging@sha256:3c75454dc9461531cdd26bd27b7ef3e5c6704c6bdf6bc6f10bb9ecf37b1459f7'
+          container=''
+          trap 'if [[ -n "$container" ]]; then docker rm "$container" >/dev/null; fi; docker logout ghcr.io >/dev/null' EXIT
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          unset REGISTRY_TOKEN
+          docker pull --platform linux/amd64 "$image"
+          container=$(docker create --platform linux/amd64 --network none "$image" /unused)
           mkdir staging
-          base='repos/Lumia-Xiao/PE-Claw1.1_S2-demo/releases/assets'
-          gh api "$base/913462644" -H 'Accept: application/octet-stream' > staging/s2-all-topologies-v3.zip
-          gh api "$base/913462646" -H 'Accept: application/octet-stream' > staging/s2-all-topologies-v3.zip.sha256
-          gh api "$base/913462643" -H 'Accept: application/octet-stream' > staging/s2-all-topologies-v3.json
-          gh api "$base/913465232" -H 'Accept: application/octet-stream' > staging/s2-all-topologies-v3-publication.json
+          docker cp "$container:/release/." staging/
 
       - name: Verify checksums, release identity, and every site file
         id: verify
