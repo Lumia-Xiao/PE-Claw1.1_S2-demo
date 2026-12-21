@@ -57,7 +57,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$STAGE_PASSPHRASE"
-          image='ghcr.io/lumia-xiao/s2-pages-staging@sha256:880cefe88c789d8dbbf49fc7a8d9408b01c73efd96149f8c0832af1b34b0a9c0'
+          image='ghcr.io/lumia-xiao/s2-pages-staging-encrypted@sha256:880cefe88c789d8dbbf49fc7a8d9408b01c73efd96149f8c0832af1b34b0a9c0'
           container=''
           trap 'if [[ -n "$container" ]]; then docker rm "$container" >/dev/null; fi; docker logout ghcr.io >/dev/null' EXIT
           printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
